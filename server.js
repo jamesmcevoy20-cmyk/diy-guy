@@ -14,6 +14,8 @@ const app = express();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(compression());
+// Booking requests may carry up to 4 small photos (resized in the browser), so this one route gets a bigger body limit.
+app.use("/api/bookings", express.json({ limit: "6mb" }));
 app.use(express.json({ limit: "20kb" }));
 
 app.use((req, res, next) => {
@@ -112,6 +114,23 @@ function validateBooking(body, closed) {
   return { fields: f, svc, hours, start, date, name, phone, email, address, postcode, notes };
 }
 
+const MAX_PHOTOS = 4, MAX_PHOTO_BYTES = 1200 * 1024;
+// Accepts up to 4 JPEG data URLs. Returns { bufs } or { error }.
+function parsePhotos(list) {
+  if (list == null) return { bufs: [] };
+  if (!Array.isArray(list) || list.length > MAX_PHOTOS) return { error: "You can add up to " + MAX_PHOTOS + " photos." };
+  const bufs = [];
+  for (const item of list) {
+    const m = typeof item === "string" && /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(item);
+    if (!m) return { error: "One of the photos could not be read. Try a different one." };
+    const buf = Buffer.from(m[1], "base64");
+    if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return { error: "One of the photos could not be read. Try a different one." };
+    if (buf.length > MAX_PHOTO_BYTES) return { error: "One of the photos is too large." };
+    bufs.push(buf);
+  }
+  return { bufs };
+}
+
 function newRef() {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   let s = "";
@@ -131,6 +150,8 @@ app.post("/api/bookings", async (req, res) => {
   let closed = [];
   try { closed = await store.closedDates(); } catch (e) { console.error(e); return res.status(500).json({ error: "Could not save." }); }
   const v = validateBooking(body, closed);
+  const ph = parsePhotos(body.photos);
+  if (ph.error) v.fields.photos = ph.error;
   if (Object.keys(v.fields).length) return res.status(400).json({ error: "Check the highlighted fields.", fields: v.fields });
 
   const booking = {
@@ -152,10 +173,17 @@ app.post("/api/bookings", async (req, res) => {
     }
   }
 
+  // Photos are a bonus: if saving them fails the booking still stands.
+  if (ph.bufs.length) {
+    try { await store.addPhotos(booking.ref, ph.bufs); booking.photo_count = ph.bufs.length; }
+    catch (e) { console.error("Could not save photos:", e.message); }
+  }
+
   booking.win_label = winLabel(booking);
-  telegram.notify(booking); // not awaited: the customer should not wait on Telegram
+  telegram.notify(booking, ph.bufs.slice(0, booking.photo_count || 0)); // not awaited: the customer should not wait on Telegram
   joblog.send(booking); // also not awaited: adds the booking to Job Log
-  res.status(201).json({ booking });
+  const { photo_count, ...pub } = booking;
+  res.status(201).json({ booking: pub });
 });
 
 // Job Log tells us when a DIY Guy job is deleted there, so the time slot is freed here too.
@@ -200,8 +228,19 @@ app.get("/admin.js", adminAuth, (req, res) => res.sendFile(path.join(adminFiles,
 app.get("/api/admin/bookings", adminAuth, async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
-    res.json({ today: londonNow().date, bookings: (await store.list()).map((b) => ({ ...b, win_label: winLabel(b) })), closed: await store.closedDates() });
+    const photos = await store.photoIds();
+    res.json({ today: londonNow().date, bookings: (await store.list()).map((b) => ({ ...b, win_label: winLabel(b), photos: photos[b.ref] || [] })), closed: await store.closedDates() });
   } catch (e) { console.error(e); res.status(500).json({ error: "Could not load." }); }
+});
+
+app.get("/api/admin/photos/:id", adminAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).end();
+  try {
+    const data = await store.getPhoto(id);
+    if (!data) return res.status(404).end();
+    res.set({ "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" }).send(data);
+  } catch (e) { console.error(e); res.status(500).end(); }
 });
 
 app.patch("/api/admin/bookings/:ref", adminAuth, async (req, res) => {

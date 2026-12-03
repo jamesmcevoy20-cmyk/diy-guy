@@ -95,6 +95,11 @@
               <div class="fld full"><label for="f-addr">House number and street</label><input id="f-addr" autocomplete="street-address" maxlength="200"><p class="err" id="e-addr"></p></div>
               <div class="fld"><label for="f-pc">Postcode</label><input id="f-pc" autocomplete="postal-code" autocapitalize="characters" maxlength="10"><p class="err" id="e-pc"></p></div>
               <div class="fld full"><label for="f-notes">What needs doing? <span>(optional)</span></label><textarea id="f-notes" maxlength="1000" placeholder="A few words on the job, parking, access"></textarea></div>
+              <div class="fld full"><label for="f-photos">Photos <span>(optional, up to 4)</span></label>
+                <input id="f-photos" type="file" accept="image/*" multiple class="photo-input">
+                <button type="button" class="btn ghost photo-add" id="photo-add">Add photos</button>
+                <div class="thumbs" id="thumbs"></div>
+                <p class="err" id="e-photos"></p></div>
               <div class="hp" aria-hidden="true"><label for="f-web">Leave this empty</label><input id="f-web" tabindex="-1" autocomplete="off"></div>
             </div>
             <div class="msg" id="submsg" role="alert" hidden></div>
