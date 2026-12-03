@@ -149,11 +149,62 @@
     return e;
   }
   function showErrors(e) {
-    ["name", "phone", "email", "addr", "pc"].forEach(function (k) {
+    ["name", "phone", "email", "addr", "pc", "photos"].forEach(function (k) {
       $("#e-" + k).textContent = e[k] || "";
       var inp = $("#f-" + k); if (e[k]) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid");
     });
   }
+  /* photos: resized in the browser to JPEG (max 1600px) so uploads stay small */
+  var MAX_PHOTOS = 4, photos = []; // each: data URL
+  function renderThumbs() {
+    $("#thumbs").innerHTML = photos.map(function (p, i) {
+      return '<div class="thumb"><img src="' + p + '" alt="Photo ' + (i + 1) + '"><button type="button" data-i="' + i + '" aria-label="Remove photo ' + (i + 1) + '">&times;</button></div>';
+    }).join("");
+    $("#photo-add").hidden = photos.length >= MAX_PHOTOS;
+    $("#photo-add").textContent = photos.length ? "Add another photo" : "Add photos";
+  }
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      var draw = function (src, w, h) {
+        var k = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement("canvas");
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+        var out = c.toDataURL("image/jpeg", 0.8);
+        if (out.length > 1500000) out = c.toDataURL("image/jpeg", 0.6);
+        resolve(out);
+      };
+      var viaReader = function () {
+        var fr = new FileReader();
+        fr.onerror = function () { reject(new Error("read")); };
+        fr.onload = function () {
+          var im = new Image();
+          im.onload = function () { draw(im, im.naturalWidth, im.naturalHeight); };
+          im.onerror = function () { reject(new Error("decode")); };
+          im.src = fr.result;
+        };
+        fr.readAsDataURL(file);
+      };
+      if (window.createImageBitmap) createImageBitmap(file).then(function (bm) { draw(bm, bm.width, bm.height); }, viaReader);
+      else viaReader();
+    });
+  }
+  $("#photo-add").addEventListener("click", function () { $("#f-photos").click(); });
+  $("#f-photos").addEventListener("change", function () {
+    var files = Array.prototype.slice.call(this.files || []).filter(function (f) { return /^image\//.test(f.type) || !f.type; });
+    this.value = "";
+    var room = MAX_PHOTOS - photos.length;
+    $("#e-photos").textContent = files.length > room ? "You can add up to " + MAX_PHOTOS + " photos." : "";
+    files.slice(0, room).reduce(function (chain, f) {
+      return chain.then(function () {
+        return shrink(f).then(function (d) { photos.push(d); renderThumbs(); }, function () { $("#e-photos").textContent = "One photo could not be read. Try a different one."; });
+      });
+    }, Promise.resolve());
+  });
+  $("#thumbs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-i]"); if (!b) return;
+    photos.splice(Number(b.dataset.i), 1); $("#e-photos").textContent = ""; renderThumbs();
+  });
+
   function note(msg) { var m = $("#submsg"); m.textContent = msg || ""; m.hidden = !msg; }
 
   $("#form").addEventListener("submit", function (ev) {
@@ -166,7 +217,7 @@
     var payload = {
       service: state.svc, hours: state.hours, date: state.date, start: state.start,
       name: $("#f-name").value.trim(), phone: $("#f-phone").value.trim(), email: $("#f-email").value.trim(),
-      address: $("#f-addr").value.trim(), postcode: $("#f-pc").value.trim(), notes: $("#f-notes").value.trim(), website: $("#f-web").value
+      address: $("#f-addr").value.trim(), postcode: $("#f-pc").value.trim(), notes: $("#f-notes").value.trim(), website: $("#f-web").value, photos: photos
     };
     var reset = function () { state.busy = false; $("#n3").disabled = false; $("#n3").textContent = "Confirm booking"; };
     fetch("/api/bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) })
@@ -180,6 +231,7 @@
           if (res.body.fields.date || res.body.fields.start || res.body.fields.hours || res.body.fields.service) load().then(function () { show(2); });
           return;
         }
+        if (res.status === 413) { note("Your photos are too large. Remove one and try again, or email " + PHONE + "."); return; }
         if (res.status === 429) { note("Too many attempts. Please wait a few minutes or email " + PHONE + "."); return; }
         note("I could not save your booking. Try again, or email " + PHONE + ".");
       })
@@ -198,7 +250,7 @@
     show(4);
     $("#again").addEventListener("click", function () {
       state.svc = null; state.date = null; state.start = null; state.hours = 1;
-      $("#form").reset(); showErrors({}); note("");
+      $("#form").reset(); photos = []; renderThumbs(); showErrors({}); note("");
       load().then(function () { show(1); });
     });
   }
@@ -218,5 +270,5 @@
     });
   });
 
-  renderSteps(); show(1, false); load();
+  renderSteps(); renderThumbs(); show(1, false); load();
 })();

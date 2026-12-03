@@ -17,6 +17,13 @@
       '<div class="meta">' + esc(b.address) + ", " + esc(b.postcode) + "</div>";
   }
 
+  function photosHtml(b) {
+    if (!b.photos || !b.photos.length) return "";
+    return '<div class="photos">' + b.photos.map(function (id) {
+      return '<a href="/api/admin/photos/' + id + '" target="_blank" rel="noopener"><img src="/api/admin/photos/' + id + '" alt="Customer photo" loading="lazy"></a>';
+    }).join("") + "</div>";
+  }
+
   function render() {
     var rows = all.filter(function (b) { return showAll || (b.date >= today && b.status !== "cancelled" && b.status !== "done"); });
     $("#count").textContent = rows.length ? rows.length + (rows.length === 1 ? " booking" : " bookings") : "";
@@ -30,7 +37,7 @@
       }).join("");
       return '<div class="job"><div class="job-top"><b>' + esc(b.ref) + '</b><span class="pill" data-s="' + esc(b.status) + '">' + esc(b.status) + "</span></div>" +
         "<div><strong>" + jobLine(b) + "</strong> &middot; " + esc(longDate(b.date)) + ", " + esc(winLabel(b)) + "</div>" +
-        contact(b) + (b.notes ? '<div class="meta">Notes: ' + esc(b.notes) + "</div>" : "") +
+        contact(b) + (b.notes ? '<div class="meta">Notes: ' + esc(b.notes) + "</div>" : "") + photosHtml(b) +
         '<div class="statusbtns">' + btns + "</div></div>";
     }).join("");
   }
@@ -38,7 +45,7 @@
   /* month calendar */
   function jobHtml(b) {
     return '<div class="job"><div class="job-top"><b>' + esc(b.ref) + '</b><span class="pill" data-s="' + esc(b.status) + '">' + esc(b.status) + "</span></div>" +
-      "<div><strong>" + jobLine(b) + "</strong> &middot; " + esc(winLabel(b)) + "</div>" + contact(b) + "</div>";
+      "<div><strong>" + jobLine(b) + "</strong> &middot; " + esc(winLabel(b)) + "</div>" + contact(b) + photosHtml(b) + "</div>";
   }
   function renderCal() {
     if (!today) return;
