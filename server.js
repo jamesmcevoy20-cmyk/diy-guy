@@ -229,7 +229,7 @@ app.get("/api/admin/bookings", adminAuth, async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
     const photos = await store.photoIds();
-    res.json({ today: londonNow().date, bookings: (await store.list()).map((b) => ({ ...b, win_label: winLabel(b), photos: photos[b.ref] || [] })), closed: await store.closedDates() });
+    res.json({ today: londonNow().date, bookings: (await store.list()).map((b) => ({ ...b, win_label: winLabel(b), photos: photos[b.ref] || [] })), closed: await store.closedDates(), services: cfg.services.map((x) => ({ id: x.id, name: x.name, rate: x.rate || 0, slots: x.slots || null })) });
   } catch (e) { console.error(e); res.status(500).json({ error: "Could not load." }); }
 });
 
@@ -243,17 +243,49 @@ app.get("/api/admin/photos/:id", adminAuth, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).end(); }
 });
 
+const EDIT_FIELDS = ["service", "date", "start", "hours", "name", "phone", "email", "address", "postcode", "notes", "price"];
+// The owner can change anything on a booking. Rules are looser than for customers: any day, any time inside working hours.
+function validateEdit(body) {
+  const f = {}, out = {};
+  if (body.service !== undefined) {
+    const svc = cfg.services.find((s) => s.id === body.service);
+    if (!svc) f.service = "Bad service."; else { out.service = svc.id; out.service_name = svc.name; }
+  }
+  if (body.date !== undefined) { if (!isIsoDate(body.date)) f.date = "Bad date."; else out.date = body.date; }
+  if (body.start !== undefined) { const n = Number(body.start); if (!Number.isInteger(n) || n < 0 || n > 23) f.start = "Bad start time."; else out.start = n; }
+  if (body.hours !== undefined) { const n = Number(body.hours); if (!Number.isInteger(n) || n < 1 || n > 12) f.hours = "Bad length."; else out.hours = n; }
+  if (body.price !== undefined) { const n = Number(body.price); if (!Number.isInteger(n) || n < 0 || n > 100000) f.price = "Bad price."; else out.price = n; }
+  for (const [k, max] of [["name", 100], ["phone", 30], ["email", 200], ["address", 200], ["postcode", 10], ["notes", 1000]]) {
+    if (body[k] === undefined) continue;
+    let v = clean(body[k], max);
+    if (k === "postcode") v = v.toUpperCase();
+    if ((k === "name" || k === "phone" || k === "address" || k === "postcode") && !v) f[k] = "Cannot be empty.";
+    out[k] = v;
+  }
+  return { fields: f, out };
+}
+
 app.patch("/api/admin/bookings/:ref", adminAuth, async (req, res) => {
-  const status = req.body && req.body.status;
-  if (!["new", "confirmed", "done", "cancelled"].includes(status)) return res.status(400).json({ error: "Bad status." });
+  const body = req.body || {};
+  const isEdit = EDIT_FIELDS.some((k) => body[k] !== undefined);
+  const status = body.status;
+  if (status !== undefined && !["new", "confirmed", "done", "cancelled"].includes(status)) return res.status(400).json({ error: "Bad status." });
+  if (status === undefined && !isEdit) return res.status(400).json({ error: "Nothing to change." });
+  let fields = {};
+  if (isEdit) {
+    const v = validateEdit(body);
+    if (Object.keys(v.fields).length) return res.status(400).json({ error: "Check the highlighted fields.", fields: v.fields });
+    fields = v.out;
+  }
+  if (status !== undefined) fields.status = status;
   try {
-    const ok = await store.setStatus(req.params.ref, status);
+    const ok = await store.update(req.params.ref, fields);
     if (!ok) return res.status(404).json({ error: "Not found." });
     res.json({ ok: true });
     // keep Job Log in step (not awaited)
     store.list().then((all) => {
       const b = all.find((x) => x.ref === req.params.ref);
-      if (b) joblog.sync({ ...b, win_label: winLabel(b) }, status);
+      if (b) joblog.sync({ ...b, win_label: winLabel(b) }, b.status);
     }).catch((e) => console.error(e));
   } catch (e) {
     if (e.code === "taken") return res.status(409).json({ error: "That time is taken by another booking." });
