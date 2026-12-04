@@ -5,7 +5,7 @@
   var winLabel = function (b) { return b.win_label || hourLabel(b.start) + " to " + hourLabel(b.start + b.hours); };
   var pad2 = function (n) { return String(n).padStart(2, "0"); };
   var STATUSES = ["new", "confirmed", "done", "cancelled"];
-  var all = [], today = "", showAll = false, closedList = [], calMonth = "", calSel = "";
+  var services = [], editing = "", all = [], today = "", showAll = false, closedList = [], calMonth = "", calSel = "";
 
   function longDate(s) {
     var p = s.split("-");
@@ -24,6 +24,25 @@
     }).join("") + "</div>";
   }
 
+  function editForm(b) {
+    var f = function (id, label, val, type) { return '<label class="ef">' + label + '<input data-f="' + id + '" type="' + (type || "text") + '" value="' + esc(val) + '"></label>'; };
+    var svc = '<label class="ef">Service<select data-f="service">' + services.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === b.service ? " selected" : "") + ">" + esc(s.name) + "</option>"; }).join("") + "</select></label>";
+    var st = '<label class="ef">Start time<select data-f="start">';
+    for (var h = 7; h <= 17; h++) st += '<option value="' + h + '"' + (h === b.start ? " selected" : "") + ">" + hourLabel(h) + "</option>";
+    st += "</select></label>";
+    var hr = '<label class="ef">Hours blocked<select data-f="hours">';
+    for (var n = 1; n <= 10; n++) hr += '<option value="' + n + '"' + (n === b.hours ? " selected" : "") + ">" + n + "</option>";
+    hr += "</select></label>";
+    return '<div class="job editing" data-ref="' + esc(b.ref) + '"><div class="job-top"><b>Edit ' + esc(b.ref) + "</b></div>" +
+      '<div class="eform">' + svc + f("date", "Date", b.date, "date") + st + hr + f("price", "Price (&pound;)", b.price, "number") +
+      f("name", "Name", b.name) + f("phone", "Phone", b.phone, "tel") + f("email", "Email", b.email, "email") +
+      f("address", "Address", b.address) + f("postcode", "Postcode", b.postcode) +
+      '<label class="ef wide">Notes<textarea data-f="notes" rows="3">' + esc(b.notes) + "</textarea></label></div>" +
+      '<div class="edmsg note"></div><div class="statusbtns"><button type="button" class="chip" data-save="' + esc(b.ref) + '" aria-pressed="true">Save changes</button>' +
+      '<button type="button" class="chip" data-cancel-edit="1">Cancel</button></div></div>';
+  }
+  function editBtn(b) { return '<button type="button" class="chip" data-edit="' + esc(b.ref) + '">Edit</button>'; }
+
   function render() {
     var rows = all.filter(function (b) { return showAll || (b.date >= today && b.status !== "cancelled" && b.status !== "done"); });
     $("#count").textContent = rows.length ? rows.length + (rows.length === 1 ? " booking" : " bookings") : "";
@@ -32,9 +51,10 @@
       return;
     }
     $("#list").innerHTML = rows.map(function (b) {
+      if (editing === b.ref) return editForm(b);
       var btns = STATUSES.map(function (s) {
         return '<button type="button" class="chip" data-ref="' + esc(b.ref) + '" data-s="' + s + '" aria-pressed="' + (b.status === s) + '">' + s + "</button>";
-      }).join("");
+      }).join("") + editBtn(b);
       return '<div class="job"><div class="job-top"><b>' + esc(b.ref) + '</b><span class="pill" data-s="' + esc(b.status) + '">' + esc(b.status) + "</span></div>" +
         "<div><strong>" + jobLine(b) + "</strong> &middot; " + esc(longDate(b.date)) + ", " + esc(winLabel(b)) + "</div>" +
         contact(b) + (b.notes ? '<div class="meta">Notes: ' + esc(b.notes) + "</div>" : "") + photosHtml(b) +
@@ -44,8 +64,9 @@
 
   /* month calendar */
   function jobHtml(b) {
+    if (editing === b.ref) return editForm(b);
     return '<div class="job"><div class="job-top"><b>' + esc(b.ref) + '</b><span class="pill" data-s="' + esc(b.status) + '">' + esc(b.status) + "</span></div>" +
-      "<div><strong>" + jobLine(b) + "</strong> &middot; " + esc(winLabel(b)) + "</div>" + contact(b) + photosHtml(b) + "</div>";
+      "<div><strong>" + jobLine(b) + "</strong> &middot; " + esc(winLabel(b)) + "</div>" + contact(b) + photosHtml(b) + '<div class="statusbtns">' + editBtn(b) + "</div></div>";
   }
   function renderCal() {
     if (!today) return;
@@ -105,12 +126,41 @@
       return r.json();
     }).then(function (j) {
       all = j.bookings.slice().sort(function (a, b) { return a.date.localeCompare(b.date) || a.start - b.start; });
-      today = j.today; closedList = j.closed || [];
+      services = j.services || services; today = j.today; closedList = j.closed || [];
       render(); renderCal(); renderClosed();
     }).catch(function () { $("#count").textContent = "Could not load bookings. Refresh the page and sign in again."; });
   }
 
+  function onEditClick(e) {
+    var ed = e.target.closest("button[data-edit]"), sv = e.target.closest("button[data-save]"), ce = e.target.closest("button[data-cancel-edit]");
+    if (ed) { editing = ed.dataset.edit; render(); renderCal(); return true; }
+    if (ce) { editing = ""; render(); renderCal(); return true; }
+    if (sv) {
+      var box = sv.closest(".editing"), body = {};
+      box.querySelectorAll("[data-f]").forEach(function (el) { body[el.dataset.f] = el.value; });
+      fetch("/api/admin/bookings/" + encodeURIComponent(sv.dataset.save), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().then(function (j) { return { r: r, j: j }; }); })
+        .then(function (x) {
+          var m = box.querySelector(".edmsg");
+          if (x.r.status === 409) { m.textContent = "That time clashes with another booking. Pick a different time."; return; }
+          if (!x.r.ok) { m.textContent = (x.j && x.j.fields ? "Check: " + Object.keys(x.j.fields).join(", ") : "Could not save. Try again."); return; }
+          editing = ""; return load();
+        });
+      return true;
+    }
+    return false;
+  }
+  $("#cal-day").addEventListener("click", onEditClick);
+  $("#list").addEventListener("change", function (e) {
+    var el = e.target, box = el.closest(".editing"); if (!box) return;
+    var svcEl = box.querySelector('[data-f="service"]'), hrEl = box.querySelector('[data-f="hours"]'), stEl = box.querySelector('[data-f="start"]'), prEl = box.querySelector('[data-f="price"]');
+    var s = services.filter(function (x) { return x.id === svcEl.value; })[0];
+    if (!s) return;
+    if (el === svcEl && s.slots) { stEl.value = s.slots[0][0]; hrEl.value = s.slots[0][1]; }
+    if ((el === svcEl || el === hrEl) && s.rate !== undefined) prEl.value = s.rate ? s.rate * Number(hrEl.value) : 0;
+  });
   $("#list").addEventListener("click", function (e) {
+    if (onEditClick(e)) return;
     var b = e.target.closest("button[data-ref]"); if (!b) return;
     fetch("/api/admin/bookings/" + encodeURIComponent(b.dataset.ref), {
       method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: b.dataset.s })
@@ -134,5 +184,5 @@
   });
 
   load();
-  setInterval(function () { if (!document.hidden) load(); }, 30000);
+  setInterval(function () { if (!document.hidden && !editing) load(); }, 30000);
 })();

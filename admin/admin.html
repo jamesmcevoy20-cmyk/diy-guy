@@ -42,6 +42,12 @@ select{font:inherit;min-height:42px;padding:6px 10px;border-radius:8px;border:1.
 .pill[data-s="done"]{background:#eee;color:#666}
 .pill[data-s="cancelled"]{background:#f3e3e3;color:#a33}
 .statusbtns{display:flex;gap:6px;flex-wrap:wrap}
+.eform{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ef{display:grid;gap:2px;font-size:.8rem;font-weight:700;color:var(--muted)}
+.ef.wide{grid-column:1/-1}
+.ef input,.ef textarea{font:inherit;font-weight:400;min-height:42px;padding:6px 10px;border-radius:8px;border:1.5px solid var(--line);color:var(--ink);width:100%}
+.job.editing{border-color:var(--accent);border-width:2px}
+@media(max-width:520px){.eform{grid-template-columns:1fr}}
 .empty-state{color:var(--muted);padding:20px 4px}
 .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .cal-head h2{margin:0;text-align:center;flex:1}
@@ -68,7 +74,7 @@ select{font:inherit;min-height:42px;padding:6px 10px;border-radius:8px;border:1.
 <main class="wrap">
   <div class="hero">
     <h1>Bookings</h1>
-    <p>Soonest first. Change a status with the buttons. Cancelling a job frees its time slot.</p>
+    <p>Soonest first. Change a status with the buttons, or tap Edit to change the date, time, service, price or customer details. Cancelling a job frees its time slot.</p>
   </div>
   <div class="card">
     <h2>Days off</h2>
