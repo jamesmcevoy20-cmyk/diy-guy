@@ -154,6 +154,11 @@ app.post("/api/bookings", async (req, res) => {
   if (ph.error) v.fields.photos = ph.error;
   if (Object.keys(v.fields).length) return res.status(400).json({ error: "Check the highlighted fields.", fields: v.fields });
 
+  try {
+    const blocked = (await store.blocks()).some((b) => b.date === v.date && b.start < v.start + v.hours && v.start < b.start + b.hours);
+    if (blocked) return res.status(409).json({ error: "That time has just been booked. Pick another." });
+  } catch (e) { console.error(e); return res.status(500).json({ error: "Could not save." }); }
+
   const booking = {
     ref: newRef(), service: v.svc.id, service_name: v.svc.name, date: v.date, start: v.start, hours: v.hours,
     name: v.name, phone: v.phone, email: v.email, address: v.address, postcode: v.postcode, notes: v.notes,
@@ -229,7 +234,7 @@ app.get("/api/admin/bookings", adminAuth, async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
     const photos = await store.photoIds();
-    res.json({ today: londonNow().date, bookings: (await store.list()).map((b) => ({ ...b, win_label: winLabel(b), photos: photos[b.ref] || [] })), closed: await store.closedDates(), services: cfg.services.map((x) => ({ id: x.id, name: x.name, rate: x.rate || 0, slots: x.slots || null })) });
+    res.json({ today: londonNow().date, bookings: (await store.list()).map((b) => ({ ...b, win_label: winLabel(b), photos: photos[b.ref] || [] })), closed: await store.closedDates(), blocks: await store.blocks(), services: cfg.services.map((x) => ({ id: x.id, name: x.name, rate: x.rate || 0, slots: x.slots || null })) });
   } catch (e) { console.error(e); res.status(500).json({ error: "Could not load." }); }
 });
 
@@ -298,6 +303,20 @@ app.post("/api/admin/closed", adminAuth, async (req, res) => {
   const date = req.body && req.body.date;
   if (!isIsoDate(date)) return res.status(400).json({ error: "Bad date." });
   try { await store.closeDate(date); res.json({ ok: true }); }
+  catch (e) { console.error(e); res.status(500).json({ error: "Could not save." }); }
+});
+app.post("/api/admin/blocks", adminAuth, async (req, res) => {
+  const b = req.body || {};
+  const start = Number(b.start), hours = Number(b.hours);
+  if (!isIsoDate(b.date)) return res.status(400).json({ error: "Bad date." });
+  if (!Number.isInteger(start) || !Number.isInteger(hours) || start < 0 || hours < 1 || start + hours > 24) return res.status(400).json({ error: "Bad times." });
+  try { await store.addBlock({ date: b.date, start, hours, note: clean(b.note, 100) }); res.json({ ok: true }); }
+  catch (e) { console.error(e); res.status(500).json({ error: "Could not save." }); }
+});
+app.delete("/api/admin/blocks/:id", adminAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: "Bad id." });
+  try { await store.removeBlock(id); res.json({ ok: true }); }
   catch (e) { console.error(e); res.status(500).json({ error: "Could not save." }); }
 });
 app.delete("/api/admin/closed/:date", adminAuth, async (req, res) => {
