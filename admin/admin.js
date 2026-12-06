@@ -5,7 +5,7 @@
   var winLabel = function (b) { return b.win_label || hourLabel(b.start) + " to " + hourLabel(b.start + b.hours); };
   var pad2 = function (n) { return String(n).padStart(2, "0"); };
   var STATUSES = ["new", "confirmed", "done", "cancelled"];
-  var services = [], editing = "", all = [], today = "", showAll = false, closedList = [], calMonth = "", calSel = "";
+  var services = [], editing = "", all = [], today = "", showAll = false, closedList = [], blockList = [], calMonth = "", calSel = "";
 
   function longDate(s) {
     var p = s.split("-");
@@ -84,12 +84,13 @@
       var k = calMonth + "-" + pad2(d), dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
       var off = closedList.indexOf(k) !== -1, n = (live[k] || []).length;
       cells += '<button type="button" class="cal-day' + (dow === 0 || dow === 6 ? " we" : "") + (k === today ? " today" : "") + (off ? " off" : "") + '" data-d="' + k + '" aria-pressed="' + (calSel === k) + '">' +
-        '<span class="n">' + d + "</span>" + (off ? '<span class="o">Off</span>' : "") + (n ? '<span class="b">' + n + "</span>" : "") + "</button>";
+        '<span class="n">' + d + "</span>" + (off ? '<span class="o">Off</span>' : blockList.some(function (b) { return b.date === k; }) ? '<span class="o">Part</span>' : "") + (n ? '<span class="b">' + n + "</span>" : "") + "</button>";
     }
     $("#cal-grid").innerHTML = cells;
     var sel = calSel && calSel.slice(0, 7) === calMonth ? calSel : "";
     $("#cal-day").innerHTML = sel
       ? "<strong>" + esc(longDate(sel)) + (closedList.indexOf(sel) !== -1 ? " (day off)" : "") + "</strong>" +
+        blockList.filter(function (b) { return b.date === sel; }).map(function (b) { return '<div class="note">Blocked ' + esc(hourLabel(b.start) + " to " + hourLabel(b.start + b.hours)) + (b.note ? " (" + esc(b.note) + ")" : "") + "</div>"; }).join("") +
         ((live[sel] || []).length ? live[sel].sort(function (a, b) { return a.start - b.start; }).map(jobHtml).join("") : '<div class="note">No bookings.</div>')
       : "";
   }
@@ -120,14 +121,49 @@
     }).join("") : '<div class="note">No days blocked.</div>';
   }
 
+  /* blocked hours */
+  function renderBlocks() {
+    var sel = $("#b-date"), keep = sel.value, opts = '<option value="">Choose a day</option>';
+    var t = new Date(today + "T12:00:00Z");
+    for (var i = 0; i < 180; i++, t.setUTCDate(t.getUTCDate() + 1)) {
+      var iso = t.toISOString().slice(0, 10), wd = t.getUTCDay();
+      if (wd === 0 || wd === 6 || closedList.indexOf(iso) !== -1) continue;
+      opts += '<option value="' + iso + '">' + esc(longDate(iso)) + "</option>";
+    }
+    sel.innerHTML = opts; sel.value = keep;
+    var from = $("#b-from"), to = $("#b-to");
+    if (!from.options.length) {
+      for (var h = 7; h <= 17; h++) from.innerHTML += '<option value="' + h + '">' + hourLabel(h) + "</option>";
+      for (var e = 8; e <= 18; e++) to.innerHTML += '<option value="' + e + '">' + hourLabel(e) + "</option>";
+      from.value = "9"; to.value = "11";
+    }
+    var up = blockList.filter(function (b) { return b.date >= today; });
+    $("#blocks").innerHTML = up.length ? up.map(function (b) {
+      return '<div class="job"><div class="job-top"><strong>' + esc(longDate(b.date)) + ", " + esc(hourLabel(b.start) + " to " + hourLabel(b.start + b.hours)) +
+        '</strong><button type="button" class="chip" data-unblock="' + esc(b.id) + '">Unblock</button></div>' + (b.note ? '<div class="meta">' + esc(b.note) + "</div>" : "") + "</div>";
+    }).join("") : '<div class="note">No hours blocked.</div>';
+  }
+  $("#b-add").addEventListener("click", function () {
+    var d = $("#b-date").value, f = +$("#b-from").value, t = +$("#b-to").value, m = $("#b-msg");
+    if (!d) { m.textContent = "Choose a day."; return; }
+    if (t <= f) { m.textContent = "The end time must be after the start time."; return; }
+    m.textContent = "";
+    fetch("/api/admin/blocks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: d, start: f, hours: t - f, note: $("#b-note").value }) })
+      .then(function (r) { if (!r.ok) { m.textContent = "Could not save. Try again."; return; } $("#b-note").value = ""; return load(); });
+  });
+  $("#blocks").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-unblock]"); if (!b) return;
+    fetch("/api/admin/blocks/" + encodeURIComponent(b.dataset.unblock), { method: "DELETE" }).then(load);
+  });
+
   function load() {
     return fetch("/api/admin/bookings", { cache: "no-store" }).then(function (r) {
       if (!r.ok) throw new Error(String(r.status));
       return r.json();
     }).then(function (j) {
       all = j.bookings.slice().sort(function (a, b) { return a.date.localeCompare(b.date) || a.start - b.start; });
-      services = j.services || services; today = j.today; closedList = j.closed || [];
-      render(); renderCal(); renderClosed();
+      services = j.services || services; today = j.today; closedList = j.closed || []; blockList = j.blocks || [];
+      render(); renderCal(); renderClosed(); renderBlocks();
     }).catch(function () { $("#count").textContent = "Could not load bookings. Refresh the page and sign in again."; });
   }
 
