@@ -272,6 +272,16 @@ function validateEdit(body) {
   return { fields: f, out };
 }
 
+app.delete("/api/admin/bookings/:ref", adminAuth, async (req, res) => {
+  try {
+    const b = (await store.list()).find((x) => x.ref === req.params.ref);
+    if (!b) return res.status(404).json({ error: "Not found." });
+    await store.remove(req.params.ref);
+    res.json({ ok: true });
+    joblog.sync(b, "cancelled"); // removes it from Job Log too (not awaited)
+  } catch (e) { console.error(e); res.status(500).json({ error: "Could not delete." }); }
+});
+
 app.patch("/api/admin/bookings/:ref", adminAuth, async (req, res) => {
   const body = req.body || {};
   const isEdit = EDIT_FIELDS.some((k) => body[k] !== undefined);

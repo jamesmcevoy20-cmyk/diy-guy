@@ -66,7 +66,7 @@
   function jobHtml(b) {
     if (editing === b.ref) return editForm(b);
     return '<div class="job"><div class="job-top"><b>' + esc(b.ref) + '</b><span class="pill" data-s="' + esc(b.status) + '">' + esc(b.status) + "</span></div>" +
-      "<div><strong>" + jobLine(b) + "</strong> &middot; " + esc(winLabel(b)) + "</div>" + contact(b) + photosHtml(b) + '<div class="statusbtns">' + editBtn(b) + "</div></div>";
+      "<div><strong>" + jobLine(b) + "</strong> &middot; " + esc(winLabel(b)) + "</div>" + contact(b) + photosHtml(b) + '<div class="statusbtns">' + editBtn(b) + '<button type="button" data-delete="' + esc(b.ref) + '">Delete</button></div></div>';
   }
   function otherHtml(o) {
     return '<div class="job"><div class="job-top"><b>Plumbing and Water Co ' + esc(o.ref) + "</b></div>" +
@@ -174,6 +174,14 @@
   }
 
   function onEditClick(e) {
+    var del = e.target.closest("button[data-delete]");
+    if (del) {
+      if (confirm("Are you sure you want to DELETE booking " + del.dataset.delete + "? This cannot be undone.")) {
+        fetch("/api/admin/bookings/" + encodeURIComponent(del.dataset.delete), { method: "DELETE" })
+          .then(function (r) { if (!r.ok) { $("#count").textContent = "Could not delete. Try again."; return; } return load(); });
+      }
+      return true;
+    }
     var ed = e.target.closest("button[data-edit]"), sv = e.target.closest("button[data-save]"), ce = e.target.closest("button[data-cancel-edit]");
     if (ed) { editing = ed.dataset.edit; render(); renderCal(); return true; }
     if (ce) { editing = ""; render(); renderCal(); return true; }
@@ -204,6 +212,7 @@
   $("#list").addEventListener("click", function (e) {
     if (onEditClick(e)) return;
     var b = e.target.closest("button[data-ref]"); if (!b) return;
+    if (b.dataset.s === "cancelled" && !confirm("Are you sure you want to cancel booking " + b.dataset.ref + "?")) return;
     fetch("/api/admin/bookings/" + encodeURIComponent(b.dataset.ref), {
       method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: b.dataset.s })
     }).then(function (r) {
