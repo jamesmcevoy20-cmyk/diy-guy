@@ -6,6 +6,7 @@ const cfg = require("./lib/config");
 const store = require("./lib/db");
 const telegram = require("./lib/telegram");
 const joblog = require("./lib/joblog");
+const mailer = require("./lib/mailer");
 const { londonNow, addDays, weekday, isIsoDate } = require("./lib/time");
 const hourLabel = (h) => (h === 12 ? "12pm" : h > 12 ? (h - 12) + "pm" : h + "am");
 const winLabel = (b) => { const s = cfg.services.find((x) => x.id === b.service); return (s && s.arrive) || hourLabel(b.start) + " to " + hourLabel(b.start + b.hours); };
@@ -187,6 +188,7 @@ app.post("/api/bookings", async (req, res) => {
   booking.win_label = winLabel(booking);
   telegram.notify(booking, ph.bufs.slice(0, booking.photo_count || 0)); // not awaited: the customer should not wait on Telegram
   joblog.send(booking); // also not awaited: adds the booking to Job Log
+  mailer.send(booking, "booked"); // likewise for the customer email
   const { photo_count, ...pub } = booking;
   res.status(201).json({ booking: pub });
 });
@@ -284,9 +286,12 @@ app.patch("/api/admin/bookings/:ref", adminAuth, async (req, res) => {
   }
   if (status !== undefined) fields.status = status;
   try {
+    const before = (await store.list()).find((x) => x.ref === req.params.ref);
     const ok = await store.update(req.params.ref, fields);
     if (!ok) return res.status(404).json({ error: "Not found." });
     res.json({ ok: true });
+    // email the customer when a booking moves to confirmed or done (only on a real change)
+    if (before && status && before.status !== status && (status === "confirmed" || status === "done")) mailer.send({ ...before, win_label: winLabel(before) }, status);
     // keep Job Log in step (not awaited)
     store.list().then((all) => {
       const b = all.find((x) => x.ref === req.params.ref);
