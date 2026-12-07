@@ -5,7 +5,7 @@
   var winLabel = function (b) { return b.win_label || hourLabel(b.start) + " to " + hourLabel(b.start + b.hours); };
   var pad2 = function (n) { return String(n).padStart(2, "0"); };
   var STATUSES = ["new", "confirmed", "done", "cancelled"];
-  var services = [], editing = "", all = [], today = "", showAll = false, closedList = [], blockList = [], calMonth = "", calSel = "";
+  var other = [], services = [], editing = "", all = [], today = "", showAll = false, closedList = [], blockList = [], calMonth = "", calSel = "";
 
   function longDate(s) {
     var p = s.split("-");
@@ -68,6 +68,12 @@
     return '<div class="job"><div class="job-top"><b>' + esc(b.ref) + '</b><span class="pill" data-s="' + esc(b.status) + '">' + esc(b.status) + "</span></div>" +
       "<div><strong>" + jobLine(b) + "</strong> &middot; " + esc(winLabel(b)) + "</div>" + contact(b) + photosHtml(b) + '<div class="statusbtns">' + editBtn(b) + "</div></div>";
   }
+  function otherHtml(o) {
+    return '<div class="job"><div class="job-top"><b>Plumbing and Water Co ' + esc(o.ref) + "</b></div>" +
+      "<div><strong>" + esc(o.title) + "</strong> &middot; " + esc(hourLabel(o.start) + " to " + hourLabel(o.start + o.hours)) + "</div>" +
+      '<div class="meta">' + esc(o.name) + ' &middot; <a href="tel:' + esc(o.phone.replace(/[^\d+]/g, "")) + '">' + esc(o.phone) + "</a></div>" +
+      '<div class="meta">' + esc(o.address) + ", " + esc(o.postcode) + "</div></div>";
+  }
   function renderCal() {
     if (!today) return;
     if (!calMonth) calMonth = today.slice(0, 7);
@@ -82,7 +88,7 @@
     for (var i = 0; i < lead; i++) cells += '<div class="cal-day blank"></div>';
     for (var d = 1; d <= dim; d++) {
       var k = calMonth + "-" + pad2(d), dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-      var off = closedList.indexOf(k) !== -1, n = (live[k] || []).length;
+      var off = closedList.indexOf(k) !== -1, n = (live[k] || []).length + other.filter(function (o) { return o.date === k; }).length;
       cells += '<button type="button" class="cal-day' + (dow === 0 || dow === 6 ? " we" : "") + (k === today ? " today" : "") + (off ? " off" : "") + '" data-d="' + k + '" aria-pressed="' + (calSel === k) + '">' +
         '<span class="n">' + d + "</span>" + (off ? '<span class="o">Off</span>' : blockList.some(function (b) { return b.date === k; }) ? '<span class="o">Part</span>' : "") + (n ? '<span class="b">' + n + "</span>" : "") + "</button>";
     }
@@ -91,7 +97,7 @@
     $("#cal-day").innerHTML = sel
       ? "<strong>" + esc(longDate(sel)) + (closedList.indexOf(sel) !== -1 ? " (day off)" : "") + "</strong>" +
         blockList.filter(function (b) { return b.date === sel; }).map(function (b) { return '<div class="note">Blocked ' + esc(hourLabel(b.start) + " to " + hourLabel(b.start + b.hours)) + (b.note ? " (" + esc(b.note) + ")" : "") + "</div>"; }).join("") +
-        ((live[sel] || []).length ? live[sel].sort(function (a, b) { return a.start - b.start; }).map(jobHtml).join("") : '<div class="note">No bookings.</div>')
+        ((live[sel] || []).length || other.some(function (o) { return o.date === sel; }) ? (live[sel] || []).sort(function (a, b) { return a.start - b.start; }).map(jobHtml).join("") + other.filter(function (o) { return o.date === sel; }).map(otherHtml).join("") : '<div class="note">No bookings.</div>')
       : "";
   }
   function shiftMonth(delta) {
@@ -162,7 +168,7 @@
       return r.json();
     }).then(function (j) {
       all = j.bookings.slice().sort(function (a, b) { return a.date.localeCompare(b.date) || a.start - b.start; });
-      services = j.services || services; today = j.today; closedList = j.closed || []; blockList = j.blocks || [];
+      other = j.other || []; services = j.services || services; today = j.today; closedList = j.closed || []; blockList = j.blocks || [];
       render(); renderCal(); renderClosed(); renderBlocks();
     }).catch(function () { $("#count").textContent = "Could not load bookings. Refresh the page and sign in again."; });
   }

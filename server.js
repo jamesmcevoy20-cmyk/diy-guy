@@ -234,7 +234,7 @@ app.get("/api/admin/bookings", adminAuth, async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
     const photos = await store.photoIds();
-    res.json({ today: londonNow().date, bookings: (await store.list()).map((b) => ({ ...b, win_label: winLabel(b), photos: photos[b.ref] || [] })), closed: await store.closedDates(), blocks: await store.blocks(), services: cfg.services.map((x) => ({ id: x.id, name: x.name, rate: x.rate || 0, slots: x.slots || null })) });
+    res.json({ other: await store.otherJobs(), today: londonNow().date, bookings: (await store.list()).map((b) => ({ ...b, win_label: winLabel(b), photos: photos[b.ref] || [] })), closed: await store.closedDates(), blocks: await store.blocks(), services: cfg.services.map((x) => ({ id: x.id, name: x.name, rate: x.rate || 0, slots: x.slots || null })) });
   } catch (e) { console.error(e); res.status(500).json({ error: "Could not load." }); }
 });
 
