@@ -13,3 +13,6 @@ Put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in Render.
 
 ## Change things
 Prices, hours, days open: `lib/config.js`. Bookings and days off: `/admin`.
+
+## Google Calendar
+Set `CALENDAR_TOKEN` (a long random string) in Render. In Google Calendar (on a computer): Other calendars > + > From URL, paste `https://diy-guy.co.uk/calendar/<CALENDAR_TOKEN>.ics`. Cancelled bookings drop off; edits follow. Google refreshes subscribed calendars every few hours. Keep the link private.

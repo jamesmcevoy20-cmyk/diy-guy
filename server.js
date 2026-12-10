@@ -7,6 +7,7 @@ const store = require("./lib/db");
 const telegram = require("./lib/telegram");
 const joblog = require("./lib/joblog");
 const mailer = require("./lib/mailer");
+const { buildCalendar } = require("./lib/ical");
 const { londonNow, addDays, weekday, isIsoDate } = require("./lib/time");
 const hourLabel = (h) => (h === 12 ? "12pm" : h > 12 ? (h - 12) + "pm" : h + "am");
 const winLabel = (b) => { const s = cfg.services.find((x) => x.id === b.service); return (s && s.arrive) || hourLabel(b.start) + " to " + hourLabel(b.start + b.hours); };
@@ -203,6 +204,17 @@ app.post("/api/intake/cancel", async (req, res) => {
   if (!/^DG-[A-Z0-9]+$/.test(ref)) return res.status(400).json({ error: "Bad ref" });
   try { const ok = await store.setStatus(ref, "cancelled"); res.json({ ok: !!ok }); }
   catch (e) { console.error(e); res.status(500).json({ error: "Could not update." }); }
+});
+
+/* ---------- Google Calendar feed (secret link) ---------- */
+// Subscribe in Google Calendar: Other calendars > From URL > https://diy-guy.co.uk/calendar/<CALENDAR_TOKEN>.ics
+app.get("/calendar/:token.ics", async (req, res) => {
+  const want = process.env.CALENDAR_TOKEN || "";
+  const ha = crypto.createHash("sha256").update(String(req.params.token)).digest(), hb = crypto.createHash("sha256").update(want).digest();
+  if (!want || !crypto.timingSafeEqual(ha, hb)) return res.status(404).end();
+  try {
+    res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }).type("text/calendar; charset=utf-8").send(buildCalendar(await store.list()));
+  } catch (e) { console.error(e); res.status(500).end(); }
 });
 
 /* ---------- owner pages (password protected) ---------- */
