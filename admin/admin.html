@@ -61,6 +61,7 @@ select{font:inherit;min-height:42px;padding:6px 10px;border-radius:8px;border:1.
 .cal-day[aria-pressed="true"]{outline:3px solid var(--accent)}
 .cal-day .n{font-weight:700;font-size:.9rem}
 .cal-day .b{font-size:.7rem;font-weight:800;background:var(--accent);color:#fff;border-radius:10px;padding:0 6px}
+.cal-day .b.x{background:#bbb}
 .cal-day .o{font-size:.65rem;font-weight:700}
 </style>
 </head>
@@ -110,8 +111,8 @@ select{font:inherit;min-height:42px;padding:6px 10px;border-radius:8px;border:1.
   </div>
   <div class="card">
     <div class="filterbar" role="group" aria-label="Filter bookings" style="margin-top:0">
-      <button class="chip" id="f-upcoming" type="button" aria-pressed="true">Upcoming</button>
-      <button class="chip" id="f-all" type="button" aria-pressed="false">All</button>
+      <button class="chip" id="f-upcoming" type="button" aria-pressed="false">Upcoming</button>
+      <button class="chip" id="f-all" type="button" aria-pressed="true">All</button>
     </div>
     <div id="count" class="note" style="margin-top:10px">Loading bookings</div>
     <div class="olist" id="list"></div>
