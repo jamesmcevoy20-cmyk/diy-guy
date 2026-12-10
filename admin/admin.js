@@ -90,7 +90,7 @@
       var k = calMonth + "-" + pad2(d), dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
       var off = closedList.indexOf(k) !== -1, n = (live[k] || []).length + other.filter(function (o) { return o.date === k; }).length;
       cells += '<button type="button" class="cal-day' + (dow === 0 || dow === 6 ? " we" : "") + (k === today ? " today" : "") + (off ? " off" : "") + '" data-d="' + k + '" aria-pressed="' + (calSel === k) + '">' +
-        '<span class="n">' + d + "</span>" + (off ? '<span class="o">Off</span>' : blockList.some(function (b) { return b.date === k; }) ? '<span class="o">Part</span>' : "") + (k < today ? ((gone[k] || []).length + other.filter(function (o) { return o.date === k; }).length ? '<span class="b x">' + ((gone[k] || []).length + other.filter(function (o) { return o.date === k; }).length) + "</span>" : "") : n ? '<span class="b">' + n + "</span>" : (gone[k] || []).length ? '<span class="b x">' + gone[k].length + "</span>" : "") + "</button>";
+        '<span class="n">' + d + "</span>" + (off ? '<span class="o">Off</span>' : blockList.some(function (b) { return b.date === k; }) ? '<span class="o">Part</span>' : "") + (k <= today ? ((gone[k] || []).length + other.filter(function (o) { return o.date === k; }).length ? '<span class="b x">' + ((gone[k] || []).length + other.filter(function (o) { return o.date === k; }).length) + "</span>" : "") : n ? '<span class="b">' + n + "</span>" : (gone[k] || []).length ? '<span class="b x">' + gone[k].length + "</span>" : "") + "</button>";
     }
     $("#cal-grid").innerHTML = cells;
     var sel = calSel && calSel.slice(0, 7) === calMonth ? calSel : "";
