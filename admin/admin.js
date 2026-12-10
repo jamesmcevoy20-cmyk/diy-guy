@@ -5,7 +5,7 @@
   var winLabel = function (b) { return b.win_label || hourLabel(b.start) + " to " + hourLabel(b.start + b.hours); };
   var pad2 = function (n) { return String(n).padStart(2, "0"); };
   var STATUSES = ["new", "confirmed", "done", "cancelled"];
-  var other = [], services = [], editing = "", all = [], today = "", showAll = false, closedList = [], blockList = [], calMonth = "", calSel = "";
+  var other = [], services = [], editing = "", all = [], today = "", showAll = true, closedList = [], blockList = [], calMonth = "", calSel = "";
 
   function longDate(s) {
     var p = s.split("-");
@@ -80,8 +80,8 @@
     var y = +calMonth.slice(0, 4), m = +calMonth.slice(5, 7);
     $("#cal-title").textContent = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
     $("#cal-dows").innerHTML = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(function (d) { return '<div class="cal-dow">' + d + "</div>"; }).join("");
-    var live = {};
-    all.forEach(function (b) { if (b.status !== "cancelled") (live[b.date] = live[b.date] || []).push(b); });
+    var live = {}, gone = {};
+    all.forEach(function (b) { if (b.status !== "cancelled") (live[b.date] = live[b.date] || []).push(b); (gone[b.date] = gone[b.date] || []).push(b); });
     var lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
     var dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
     var cells = "";
@@ -90,14 +90,14 @@
       var k = calMonth + "-" + pad2(d), dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
       var off = closedList.indexOf(k) !== -1, n = (live[k] || []).length + other.filter(function (o) { return o.date === k; }).length;
       cells += '<button type="button" class="cal-day' + (dow === 0 || dow === 6 ? " we" : "") + (k === today ? " today" : "") + (off ? " off" : "") + '" data-d="' + k + '" aria-pressed="' + (calSel === k) + '">' +
-        '<span class="n">' + d + "</span>" + (off ? '<span class="o">Off</span>' : blockList.some(function (b) { return b.date === k; }) ? '<span class="o">Part</span>' : "") + (n ? '<span class="b">' + n + "</span>" : "") + "</button>";
+        '<span class="n">' + d + "</span>" + (off ? '<span class="o">Off</span>' : blockList.some(function (b) { return b.date === k; }) ? '<span class="o">Part</span>' : "") + (n ? '<span class="b">' + n + "</span>" : (gone[k] || []).length ? '<span class="b x">' + gone[k].length + "</span>" : "") + "</button>";
     }
     $("#cal-grid").innerHTML = cells;
     var sel = calSel && calSel.slice(0, 7) === calMonth ? calSel : "";
     $("#cal-day").innerHTML = sel
       ? "<strong>" + esc(longDate(sel)) + (closedList.indexOf(sel) !== -1 ? " (day off)" : "") + "</strong>" +
         blockList.filter(function (b) { return b.date === sel; }).map(function (b) { return '<div class="note">Blocked ' + esc(hourLabel(b.start) + " to " + hourLabel(b.start + b.hours)) + (b.note ? " (" + esc(b.note) + ")" : "") + "</div>"; }).join("") +
-        ((live[sel] || []).length || other.some(function (o) { return o.date === sel; }) ? (live[sel] || []).sort(function (a, b) { return a.start - b.start; }).map(jobHtml).join("") + other.filter(function (o) { return o.date === sel; }).map(otherHtml).join("") : '<div class="note">No bookings.</div>')
+        ((gone[sel] || []).length || other.some(function (o) { return o.date === sel; }) ? (gone[sel] || []).sort(function (a, b) { return a.start - b.start; }).map(jobHtml).join("") + other.filter(function (o) { return o.date === sel; }).map(otherHtml).join("") : '<div class="note">No bookings.</div>')
       : "";
   }
   function shiftMonth(delta) {
